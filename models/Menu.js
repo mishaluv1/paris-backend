@@ -6,6 +6,6 @@ const MenuSchema = new mongoose.Schema({
  price:Number,
  category:String,
  image:String
-},{ collection:"menuItems" });
+},{ collection:"menuitems" });
 
-const Menu = mongoose.model("menuItems", menuSchema);
+module.exports = mongoose.model("Menu", menuSchema, "menuitems");

@@ -9,8 +9,13 @@ const fs = require("fs");
 
 const app = express();
 
+/* =============================
+   Middleware
+============================= */
+
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 /* =============================
    Upload Folder Setup
@@ -24,46 +29,48 @@ if (!fs.existsSync("uploads")) {
    MongoDB Connection
 ============================= */
 
-mongoose.connect(process.env.MONGO_URI)
-.then(()=>{
- console.log("MongoDB Connected ✅");
-})
-.catch(err=>{
- console.log("MongoDB Connection Failed ❌", err.message);
-});
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => console.log("MongoDB Connected ✅"))
+  .catch((err) => console.log("MongoDB Connection Failed ❌", err.message));
 
 /* =============================
    Schema + Model
 ============================= */
 
 const menuSchema = new mongoose.Schema({
- name: String,
- price: Number,
- description: String,
- category: String,
- image: String
+  name: String,
+  price: Number,
+  description: String,
+  category: String,
+  image: String,
 });
 
-// ⭐ IMPORTANT — Match your Atlas collection
-const Menu = mongoose.model("menuItems", menuSchema);
+/*
+⭐ IMPORTANT:
+Model name = Menu
+Collection name = menuitems (Atlas collection)
+*/
+
+const Menu = mongoose.model("Menu", menuSchema, "menuitems");
 
 /* =============================
-   Multer Image Upload Config
+   Multer Config (Image Upload)
 ============================= */
 
 const storage = multer.diskStorage({
- destination:(req,file,cb)=>{
-   cb(null,"uploads/");
- },
- filename:(req,file,cb)=>{
-   cb(null,Date.now() + path.extname(file.originalname));
- }
+  destination: (req, file, cb) => {
+    cb(null, "uploads/");
+  },
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + path.extname(file.originalname));
+  },
 });
 
 const upload = multer({ storage });
 
 /* =============================
-   Serve Static Images
+   Serve Images
 ============================= */
 
 app.use("/uploads", express.static("uploads"));
@@ -72,96 +79,98 @@ app.use("/uploads", express.static("uploads"));
    Routes
 ============================= */
 
-/* GET MENU */
-app.get("/api/menu", async(req,res)=>{
- try{
-   const items = await Menu.find({}).lean();
-   res.json(items);
- }catch(err){
-   res.status(500).json(err);
- }
+/* Root Route */
+app.get("/", (req, res) => {
+  res.send("Restaurant Backend Running 🚀");
 });
 
-/* ADD MENU ITEM */
-app.post("/api/menu", upload.single("image"), async(req,res)=>{
- try{
-
-   if(!req.file){
-     return res.status(400).json({message:"Image required"});
-   }
-
-   const item = new Menu({
-     name:req.body.name,
-     price:req.body.price,
-     description:req.body.description,
-     category:req.body.category,
-     image:`/uploads/${req.file.filename}`
-   });
-
-   await item.save();
-   res.json(item);
-
- }catch(err){
-   res.status(500).json(err);
- }
+/* GET Menu Items */
+app.get("/api/menuitems", async (req, res) => {
+  try {
+    const items = await Menu.find().lean();
+    res.json(items);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 });
 
-/* UPDATE MENU ITEM */
-app.put("/api/menu/:id", upload.single("image"), async(req,res)=>{
- try{
+/* ADD Menu Item */
+app.post("/api/menuitems", upload.single("image"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "Image required" });
+    }
 
-   const existing = await Menu.findById(req.params.id);
+    const item = new Menu({
+      name: req.body.name,
+      price: req.body.price,
+      description: req.body.description,
+      category: req.body.category,
+      image: `/uploads/${req.file.filename}`,
+    });
 
-   if(!existing){
-     return res.status(404).json({message:"Item not found"});
-   }
+    await item.save();
+    res.json(item);
 
-   const updated = await Menu.findByIdAndUpdate(
-     req.params.id,
-     {
-       name:req.body.name,
-       price:req.body.price,
-       description:req.body.description,
-       category:req.body.category,
-       image:req.file
-         ? `/uploads/${req.file.filename}`
-         : existing.image
-     },
-      { returnDocument: "after" } // ✅ FIXED
-   );
-
-   res.json(updated);
-
- }catch(err){
-   res.status(500).json(err);
- }
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 });
 
-/* DELETE MENU ITEM */
-app.delete("/api/menu/:id", async(req,res)=>{
- try{
+/* UPDATE Menu Item */
+app.put("/api/menuitems/:id", upload.single("image"), async (req, res) => {
+  try {
+    const existing = await Menu.findById(req.params.id);
 
-   const item = await Menu.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: "Item not found" });
+    }
 
-   if(!item){
-     return res.status(404).json({message:"Item not found"});
-   }
+    const updated = await Menu.findByIdAndUpdate(
+      req.params.id,
+      {
+        name: req.body.name,
+        price: req.body.price,
+        description: req.body.description,
+        category: req.body.category,
+        image: req.file
+          ? `/uploads/${req.file.filename}`
+          : existing.image,
+      },
+      { new: true }
+    );
 
-   await Menu.findByIdAndDelete(req.params.id);
+    res.json(updated);
 
-   res.json({message:"Deleted"});
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
- }catch(err){
-   res.status(500).json(err);
- }
+/* DELETE Menu Item */
+app.delete("/api/menuitems/:id", async (req, res) => {
+  try {
+    const item = await Menu.findById(req.params.id);
+
+    if (!item) {
+      return res.status(404).json({ message: "Item not found" });
+    }
+
+    await Menu.findByIdAndDelete(req.params.id);
+
+    res.json({ message: "Deleted successfully" });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 });
 
 /* =============================
-   Start Server
+   Server Start (Render Friendly)
 ============================= */
 
 const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
-  console.log(`Server running on ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });
